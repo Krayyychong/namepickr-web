@@ -30,13 +30,16 @@ src/
 ├── hooks/              # React hooks (client-only)
 ├── types/              # Shared TS types (api responses, domain models)
 └── styles/
-    └── globals.css     # Tailwind directives + CSS vars only
+    ├── tokens.css      # Design tokens (colors, fonts, spacing, radii) — single source of truth
+    └── globals.css     # Imports tokens.css, Tailwind directives, site-wide defaults
 ```
 
 **Rules:**
 - `lib/` must be side-effect-free. No DOM, no DB, no `fetch`. Pure functions only.
 - `server/` must never appear in a client-side import tree. If TS lets it slip through, add an ESLint rule.
 - Feature code lives in `components/<feature>/` + `lib/<feature>/`. One feature = one folder on each side.
+- **All colors, font sizes, radii, shadows come from `tokens.css`.** Never hardcode a hex or `px` value in a component. If a token is missing, add it to `tokens.css` first, then use it.
+- **Per-tenant branding** goes in `tokens.css` under `[data-tenant="<name>"]` selectors. Never per-tenant CSS inside components.
 
 ## Naming
 

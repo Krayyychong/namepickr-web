@@ -1,0 +1,45 @@
+/* =============================================================
+   Global stylesheet. Loaded once in the root layout.
+   Order matters: tokens → Tailwind → site-wide defaults.
+   ============================================================= */
+
+@import "./tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ----- Site-wide defaults (the "MaterialApp theme" equivalent) ----- */
+
+html {
+  font-family: var(--font-sans);
+  color: var(--color-foreground);
+  background: var(--color-background);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+}
+
+/* Headings default to display font; override per-component as needed */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+}
+
+/* Focus ring for accessibility — consistent across the app */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Code / mono blocks */
+code, pre, kbd {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
