@@ -1,0 +1,24 @@
+---
+export const prerender = false;
+
+import "../styles/globals.css";
+
+const { userId } = Astro.locals.auth();
+
+if (!userId) {
+  return Astro.redirect("/sign-in");
+}
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Me · namepickr</title>
+  </head>
+  <body class="p-6">
+    <h1 class="text-2xl font-semibold">Signed in</h1>
+    <p>Your Clerk user id is <code>{userId}</code>.</p>
+    <p class="mt-4"><a href="/sign-in">Sign in page</a></p>
+  </body>
+</html>
