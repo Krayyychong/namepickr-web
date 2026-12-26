@@ -3,11 +3,8 @@
    Order matters: tokens → Tailwind → site-wide defaults.
    ============================================================= */
 
+@import "tailwindcss";
 @import "./tokens.css";
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 /* ----- Site-wide defaults (the "MaterialApp theme" equivalent) ----- */
 
