@@ -1,6 +1,6 @@
 # Project instructions for Claude
 
-Read `STACK.md` and `STANDARDS.md` before any work in this repo. They are the source of truth for tech choices and code conventions. Do not invent conventions not listed there.
+Read `STACK.md`, `STANDARDS.md`, and `DOMAIN.md` before any work in this repo. They are the source of truth for tech choices, code conventions, and entity vocabulary. Do not invent conventions or entity names not listed there.
 
 See `AGENTS.md` for Astro-specific dev tips.
 
