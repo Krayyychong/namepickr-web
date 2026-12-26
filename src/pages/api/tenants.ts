@@ -1,17 +1,8 @@
-import { env as cfEnv } from "cloudflare:workers";
 import type { APIRoute } from "astro";
 
-import { getDb } from "../../server/db/index.js";
 import { CreateTenantSchema, createTenant } from "../../server/services/tenants.js";
 
 export const prerender = false;
-
-interface Env {
-  DB: D1Database;
-  ADMIN_TOKEN: string;
-}
-
-const env = cfEnv as unknown as Env;
 
 function json(payload: unknown, status: number): Response {
   return new Response(JSON.stringify(payload), {
@@ -20,9 +11,9 @@ function json(payload: unknown, status: number): Response {
   });
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   const token = request.headers.get("x-admin-token");
-  if (!env.ADMIN_TOKEN || token !== env.ADMIN_TOKEN) {
+  if (!locals.env.ADMIN_TOKEN || token !== locals.env.ADMIN_TOKEN) {
     return json(
       { ok: false, error: { code: "unauthorized", message: "Invalid admin token" } },
       401,
@@ -47,21 +38,38 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const db = getDb(env.DB);
   try {
-    const tenant = await createTenant(db, parsed.data);
+    const tenant = await createTenant(locals.db, parsed.data);
     return json({ ok: true, data: tenant }, 201);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "unknown";
-    if (msg.toLowerCase().includes("unique")) {
+    if (isUniqueConstraintError(err)) {
       return json(
         { ok: false, error: { code: "slug_taken", message: "Tenant slug already exists" } },
         409,
       );
     }
+    const msg = err instanceof Error ? err.message : "unknown";
     return json(
       { ok: false, error: { code: "server_error", message: msg } },
       500,
     );
   }
 };
+
+function isUniqueConstraintError(err: unknown): boolean {
+  const parts: string[] = [];
+  const visited = new Set<unknown>();
+  let cursor: unknown = err;
+  while (cursor && !visited.has(cursor)) {
+    visited.add(cursor);
+    if (cursor instanceof Error) {
+      parts.push(cursor.message);
+      cursor = (cursor as { cause?: unknown }).cause;
+    } else {
+      parts.push(String(cursor));
+      break;
+    }
+  }
+  const combined = parts.join(" | ").toLowerCase();
+  return combined.includes("unique") || combined.includes("sqlite_constraint");
+}

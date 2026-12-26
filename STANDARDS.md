@@ -76,9 +76,9 @@ If you can't decide in 10 seconds, it goes in `lib/`.
 ## Testing
 
 - **Unit tests** (Vitest): everything in `lib/` must have tests. Pure functions, no excuses.
-- **Integration tests** (Vitest + miniflare for D1): critical API routes (license check, event creation, auth).
+- **Integration tests** (Vitest + in-memory libSQL): API routes and services. The harness lives at `src/lib/test/db.ts` — spins up `:memory:` libSQL, replays `drizzle/*.sql`, returns a drizzle client cast to `Db`. Handlers receive `locals.db` and `locals.env`, which tests inject directly.
 - **E2E** (Playwright): added later. Only for critical user flows (login → run event → see result).
-- Test file sits next to source: `picker.ts` + `picker.test.ts`.
+- Test file sits next to source: `picker.ts` + `picker.test.ts`. Exception for `src/pages/`: Astro treats every file there as a route, so test files must be prefixed with `_` (e.g. `_tenants.test.ts`). Vitest's glob picks them up; Astro ignores anything starting with `_`.
 - No snapshot tests for anything that isn't literally serialized output.
 
 ## Comments
