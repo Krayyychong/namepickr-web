@@ -15,6 +15,9 @@
     "test": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
     "generate-types": "cf workers types"
   },
   "dependencies": {
@@ -25,14 +28,18 @@
     "@types/react-dom": "^19.3.0",
     "astro": "^7.5.2",
     "cf": "^1.4.0",
+    "drizzle-orm": "^0.45.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
+    "ulid": "^3.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@eslint/js": "^10.0.1",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
