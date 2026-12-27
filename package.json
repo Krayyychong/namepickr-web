@@ -18,6 +18,7 @@
     "format": "prettier --write .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:local": "bash -c 'f=$(ls .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/*.sqlite | grep -v metadata | head -1); if [ -z \"$f\" ]; then echo \"No local D1 file. Start pnpm dev once first.\"; exit 1; fi; for m in drizzle/*.sql; do sqlite3 \"$f\" < \"$m\"; done; echo applied'",
     "db:studio": "drizzle-kit studio",
     "generate-types": "cf workers types"
   },
