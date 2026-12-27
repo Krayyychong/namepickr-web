@@ -29,8 +29,14 @@ const participantCounts = await scoped.participants.countsForEvent(eventId);
     <title>{event.title} · namepickr</title>
   </head>
   <body class="mx-auto max-w-3xl p-6">
-    <nav class="mb-4 text-sm">
+    <nav class="mb-4 flex items-center justify-between text-sm">
       <a href="/admin" class="text-neutral-500 hover:underline">← Events</a>
+      <a
+        href={`/pick/${eventId}${Astro.url.search}`}
+        class="rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
+      >
+        Start live draw →
+      </a>
     </nav>
 
     <header class="mb-8">
