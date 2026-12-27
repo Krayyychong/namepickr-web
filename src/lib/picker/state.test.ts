@@ -32,12 +32,12 @@ describe("currentPool", () => {
   it("returns all entries when no one has won", () => {
     const s = {
       entries: [
-        { id: 1, row: {}, contestantKey: "a" },
-        { id: 2, row: {}, contestantKey: "b" },
+        { id: "1", row: {}, contestantKey: "a" },
+        { id: "2", row: {}, contestantKey: "b" },
       ],
       contestants: [
-        { key: "a", displayName: "A", displaySuffix: "", entryIds: [1], prizeWonId: null },
-        { key: "b", displayName: "B", displaySuffix: "", entryIds: [2], prizeWonId: null },
+        { key: "a", displayName: "A", displaySuffix: "", entryIds: ["1"], prizeWonId: null },
+        { key: "b", displayName: "B", displaySuffix: "", entryIds: ["2"], prizeWonId: null },
       ],
     };
     expect(currentPool(s)).toHaveLength(2);
@@ -46,18 +46,18 @@ describe("currentPool", () => {
   it("excludes entries of contestants who have already won a prize", () => {
     const s = {
       entries: [
-        { id: 1, row: {}, contestantKey: "a" },
-        { id: 2, row: {}, contestantKey: "a" },
-        { id: 3, row: {}, contestantKey: "b" },
+        { id: "1", row: {}, contestantKey: "a" },
+        { id: "2", row: {}, contestantKey: "a" },
+        { id: "3", row: {}, contestantKey: "b" },
       ],
       contestants: [
-        { key: "a", displayName: "A", displaySuffix: "", entryIds: [1, 2], prizeWonId: "p1" },
-        { key: "b", displayName: "B", displaySuffix: "", entryIds: [3], prizeWonId: null },
+        { key: "a", displayName: "A", displaySuffix: "", entryIds: ["1", "2"], prizeWonId: "p1" },
+        { key: "b", displayName: "B", displaySuffix: "", entryIds: ["3"], prizeWonId: null },
       ],
     };
     const pool = currentPool(s);
     expect(pool).toHaveLength(1);
-    expect(pool[0].id).toBe(3);
+    expect(pool[0].id).toBe("3");
   });
 });
 
@@ -65,14 +65,14 @@ describe("pickWeightedWinner", () => {
   it("returns an entry whose contestant has not won", () => {
     const s = {
       entries: [
-        { id: 1, row: {}, contestantKey: "a" },
-        { id: 2, row: {}, contestantKey: "b" },
-        { id: 3, row: {}, contestantKey: "c" },
+        { id: "1", row: {}, contestantKey: "a" },
+        { id: "2", row: {}, contestantKey: "b" },
+        { id: "3", row: {}, contestantKey: "c" },
       ],
       contestants: [
-        { key: "a", displayName: "A", displaySuffix: "", entryIds: [1], prizeWonId: "p1" },
-        { key: "b", displayName: "B", displaySuffix: "", entryIds: [2], prizeWonId: null },
-        { key: "c", displayName: "C", displaySuffix: "", entryIds: [3], prizeWonId: null },
+        { key: "a", displayName: "A", displaySuffix: "", entryIds: ["1"], prizeWonId: "p1" },
+        { key: "b", displayName: "B", displaySuffix: "", entryIds: ["2"], prizeWonId: null },
+        { key: "c", displayName: "C", displaySuffix: "", entryIds: ["3"], prizeWonId: null },
       ],
     };
     for (let i = 0; i < 100; i++) {
@@ -83,8 +83,8 @@ describe("pickWeightedWinner", () => {
 
   it("weights contestants by entry count (5x entries → ~5x wins)", () => {
     const entries = [];
-    for (let i = 0; i < 50; i++) entries.push({ id: i, row: {}, contestantKey: "heavy" });
-    for (let i = 50; i < 60; i++) entries.push({ id: i, row: {}, contestantKey: "light" });
+    for (let i = 0; i < 50; i++) entries.push({ id: String(i), row: {}, contestantKey: "heavy" });
+    for (let i = 50; i < 60; i++) entries.push({ id: String(i), row: {}, contestantKey: "light" });
     const s = {
       entries,
       contestants: [
@@ -128,12 +128,12 @@ describe("drawBatch", () => {
     const s = createEmptyState();
     for (let i = 0; i < 10; i++) {
       const key = "c" + i;
-      s.entries.push({ id: i, row: { Name: "Name" + i }, contestantKey: key });
+      s.entries.push({ id: String(i), row: { Name: "Name" + i }, contestantKey: key });
       s.contestants.push({
         key,
         displayName: "Name" + i,
         displaySuffix: "",
-        entryIds: [i],
+        entryIds: [String(i)],
         prizeWonId: null,
       });
     }
@@ -187,21 +187,21 @@ describe("drawBatch", () => {
 
   it("prevents the same contestant from winning twice within a batch (weighted case)", () => {
     const s = createEmptyState();
-    for (let i = 0; i < 100; i++) s.entries.push({ id: i, row: {}, contestantKey: "heavy" });
-    s.entries.push({ id: 100, row: {}, contestantKey: "a" });
-    s.entries.push({ id: 101, row: {}, contestantKey: "b" });
-    s.entries.push({ id: 102, row: {}, contestantKey: "c" });
+    for (let i = 0; i < 100; i++) s.entries.push({ id: String(i), row: {}, contestantKey: "heavy" });
+    s.entries.push({ id: "100", row: {}, contestantKey: "a" });
+    s.entries.push({ id: "101", row: {}, contestantKey: "b" });
+    s.entries.push({ id: "102", row: {}, contestantKey: "c" });
     s.contestants.push(
       {
         key: "heavy",
         displayName: "H",
         displaySuffix: "",
-        entryIds: Array.from({ length: 100 }, (_, i) => i),
+        entryIds: Array.from({ length: 100 }, (_, i) => String(i)),
         prizeWonId: null,
       },
-      { key: "a", displayName: "A", displaySuffix: "", entryIds: [100], prizeWonId: null },
-      { key: "b", displayName: "B", displaySuffix: "", entryIds: [101], prizeWonId: null },
-      { key: "c", displayName: "C", displaySuffix: "", entryIds: [102], prizeWonId: null },
+      { key: "a", displayName: "A", displaySuffix: "", entryIds: ["100"], prizeWonId: null },
+      { key: "b", displayName: "B", displaySuffix: "", entryIds: ["101"], prizeWonId: null },
+      { key: "c", displayName: "C", displaySuffix: "", entryIds: ["102"], prizeWonId: null },
     );
     s.prizes.push({
       id: "pz1",
@@ -219,12 +219,12 @@ describe("drawBatch", () => {
   it("draws preset winners first (invisibly) then fills the rest at random", () => {
     const s = createEmptyState();
     for (let i = 0; i < 20; i++) {
-      s.entries.push({ id: i, row: {}, contestantKey: "c" + i });
+      s.entries.push({ id: String(i), row: {}, contestantKey: "c" + i });
       s.contestants.push({
         key: "c" + i,
         displayName: "Name" + i,
         displaySuffix: "",
-        entryIds: [i],
+        entryIds: [String(i)],
         prizeWonId: null,
       });
     }
@@ -247,12 +247,12 @@ describe("drawBatch", () => {
   it("reserves preset winners for a later prize from an earlier random draw", () => {
     const s = createEmptyState();
     for (let i = 0; i < 5; i++) {
-      s.entries.push({ id: i, row: {}, contestantKey: "c" + i });
+      s.entries.push({ id: String(i), row: {}, contestantKey: "c" + i });
       s.contestants.push({
         key: "c" + i,
         displayName: "Name" + i,
         displaySuffix: "",
-        entryIds: [i],
+        entryIds: [String(i)],
         prizeWonId: null,
       });
     }
@@ -288,12 +288,12 @@ describe("undoLastBatch", () => {
     const s: PickerState = {
       ...createEmptyState(),
       entries: [
-        { id: 1, row: {}, contestantKey: "a" },
-        { id: 2, row: {}, contestantKey: "b" },
+        { id: "1", row: {}, contestantKey: "a" },
+        { id: "2", row: {}, contestantKey: "b" },
       ],
       contestants: [
-        { key: "a", displayName: "A", displaySuffix: "", entryIds: [1], prizeWonId: "pz1" },
-        { key: "b", displayName: "B", displaySuffix: "", entryIds: [2], prizeWonId: null },
+        { key: "a", displayName: "A", displaySuffix: "", entryIds: ["1"], prizeWonId: "pz1" },
+        { key: "b", displayName: "B", displaySuffix: "", entryIds: ["2"], prizeWonId: null },
       ],
       prizes: [
         {

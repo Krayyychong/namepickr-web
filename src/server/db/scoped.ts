@@ -1,10 +1,22 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { normalizeField } from "../../lib/picker/identity.js";
-import type { NewEvent, NewPrize } from "../../types/db.js";
+import type {
+  NewAuditLog,
+  NewDraw,
+  NewEvent,
+  NewPrize,
+} from "../../types/db.js";
 import { ulid } from "../ids.js";
 import type { Db } from "./index.js";
-import { contestants, entries, events, prizes } from "./schema.js";
+import {
+  auditLogs,
+  contestants,
+  draws,
+  entries,
+  events,
+  prizes,
+} from "./schema.js";
 
 export type TenantScopedDb = ReturnType<typeof tenantScopedDb>;
 
@@ -28,20 +40,26 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .returning();
         return row;
       },
+
+      updateIndices: async (
+        eventId: string,
+        patch: { currentPrizeIndex?: number; currentBatchIndex?: number },
+      ) => {
+        await db
+          .update(events)
+          .set(patch)
+          .where(and(eq(events.tenantId, tenantId), eq(events.id, eventId)));
+      },
     },
 
     participants: {
       countsForEvent: async (eventId: string) => {
         const [row] = await db
-          .select({
-            entries: sql<number>`count(*)`.as("entries"),
-          })
+          .select({ entries: sql<number>`count(*)`.as("entries") })
           .from(entries)
           .where(and(eq(entries.tenantId, tenantId), eq(entries.eventId, eventId)));
         const [cRow] = await db
-          .select({
-            contestants: sql<number>`count(*)`.as("contestants"),
-          })
+          .select({ contestants: sql<number>`count(*)`.as("contestants") })
           .from(contestants)
           .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)));
         return {
@@ -55,6 +73,13 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .select()
           .from(contestants)
           .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)))
+          .all(),
+
+      listEntriesForEvent: (eventId: string) =>
+        db
+          .select()
+          .from(entries)
+          .where(and(eq(entries.tenantId, tenantId), eq(entries.eventId, eventId)))
           .all(),
 
       addNames: async (eventId: string, names: string[]) => {
@@ -117,6 +142,21 @@ export function tenantScopedDb(db: Db, tenantId: string) {
       },
     },
 
+    contestants: {
+      markWon: async (eventId: string, contestantKey: string, prizeId: string) => {
+        await db
+          .update(contestants)
+          .set({ prizeWonId: prizeId })
+          .where(
+            and(
+              eq(contestants.tenantId, tenantId),
+              eq(contestants.eventId, eventId),
+              eq(contestants.key, contestantKey),
+            ),
+          );
+      },
+    },
+
     prizes: {
       listForEvent: (eventId: string) =>
         db
@@ -147,6 +187,34 @@ export function tenantScopedDb(db: Db, tenantId: string) {
             eventId,
             orderIndex: existing.length,
           })
+          .returning();
+        return row;
+      },
+    },
+
+    draws: {
+      listForEvent: (eventId: string) =>
+        db
+          .select()
+          .from(draws)
+          .where(and(eq(draws.tenantId, tenantId), eq(draws.eventId, eventId)))
+          .orderBy(asc(draws.drawnAt))
+          .all(),
+
+      create: async (input: Omit<NewDraw, "tenantId" | "createdAt">) => {
+        const [row] = await db
+          .insert(draws)
+          .values({ ...input, tenantId })
+          .returning();
+        return row;
+      },
+    },
+
+    auditLogs: {
+      create: async (input: Omit<NewAuditLog, "id" | "tenantId" | "createdAt">) => {
+        const [row] = await db
+          .insert(auditLogs)
+          .values({ ...input, id: ulid(), tenantId })
           .returning();
         return row;
       },

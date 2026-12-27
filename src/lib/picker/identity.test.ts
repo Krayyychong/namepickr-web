@@ -51,21 +51,21 @@ describe("dedupeIntoContestants", () => {
 
   it("returns one contestant per unique composite key with aggregated entry ids", () => {
     const entries = [
-      { id: 1, row: { Name: "John Tan", IC: "900101-14-1234", Phone: "0123456789" } },
-      { id: 2, row: { Name: "JOHN TAN", IC: "900101-14-1234", Phone: "0123456789" } },
-      { id: 3, row: { Name: "Alice Chen", IC: "910202-10-5678", Phone: "0129876543" } },
+      { id: "1", row: { Name: "John Tan", IC: "900101-14-1234", Phone: "0123456789" } },
+      { id: "2", row: { Name: "JOHN TAN", IC: "900101-14-1234", Phone: "0123456789" } },
+      { id: "3", row: { Name: "Alice Chen", IC: "910202-10-5678", Phone: "0129876543" } },
     ];
     const contestants = dedupeIntoContestants(entries, mapping);
     expect(contestants).toHaveLength(2);
     const john = contestants.find((c) => c.displayName.toLowerCase().includes("john"));
-    expect(john?.entryIds).toEqual([1, 2]);
+    expect(john?.entryIds).toEqual(["1", "2"]);
     const alice = contestants.find((c) => c.displayName.toLowerCase().includes("alice"));
-    expect(alice?.entryIds).toEqual([3]);
+    expect(alice?.entryIds).toEqual(["3"]);
   });
 
   it("attaches display label with last-4 IC suffix", () => {
     const entries = [
-      { id: 1, row: { Name: "John Tan", IC: "900101-14-1234", Phone: "0123456789" } },
+      { id: "1", row: { Name: "John Tan", IC: "900101-14-1234", Phone: "0123456789" } },
     ];
     const [c] = dedupeIntoContestants(entries, mapping);
     expect(c.displayName).toBe("John Tan");
@@ -73,7 +73,7 @@ describe("dedupeIntoContestants", () => {
   });
 
   it('uses "none" suffix when mapping says so', () => {
-    const entries = [{ id: 1, row: { Name: "John" } }];
+    const entries = [{ id: "1", row: { Name: "John" } }];
     const [c] = dedupeIntoContestants(entries, {
       nameColumn: "Name",
       identityColumns: ["Name"],
@@ -83,7 +83,7 @@ describe("dedupeIntoContestants", () => {
   });
 
   it("supports arbitrary column as suffix (for non-Malaysia events)", () => {
-    const entries = [{ id: 1, row: { Name: "Jane", Dept: "Engineering" } }];
+    const entries = [{ id: "1", row: { Name: "Jane", Dept: "Engineering" } }];
     const [c] = dedupeIntoContestants(entries, {
       nameColumn: "Name",
       identityColumns: ["Name"],

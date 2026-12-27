@@ -2,7 +2,7 @@ export type RowValue = string | number | boolean | null | undefined;
 export type Row = Record<string, RowValue>;
 
 export interface Entry {
-  id: number;
+  id: string;
   row: Row;
   contestantKey: string;
 }
@@ -11,7 +11,7 @@ export interface Contestant {
   key: string;
   displayName: string;
   displaySuffix: string;
-  entryIds: number[];
+  entryIds: string[];
   prizeWonId: string | null;
 }
 
