@@ -71,6 +71,9 @@ export const events = sqliteTable(
     status: text("status", { enum: ["setup", "live", "done"] })
       .notNull()
       .default("setup"),
+    entryMode: text("entry_mode", { enum: ["weighted", "uniform"] })
+      .notNull()
+      .default("weighted"),
     currentPrizeIndex: integer("current_prize_index").notNull().default(0),
     currentBatchIndex: integer("current_batch_index").notNull().default(0),
     completedAt: integer("completed_at", { mode: "timestamp" }),

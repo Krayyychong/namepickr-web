@@ -58,18 +58,35 @@ const events = await tenantScopedDb(db, tenantId).events.list();
 
     {
       user.role === "admin" && (
-        <form id="new-event" class="flex gap-2">
+        <form id="new-event" class="grid gap-3 rounded border border-neutral-200 p-4">
           <input
             name="title"
             required
             placeholder="New event title"
-            class="flex-1 rounded border border-neutral-300 px-3 py-2"
+            class="rounded border border-neutral-300 px-3 py-2"
           />
+          <fieldset class="grid gap-1 text-sm">
+            <legend class="text-xs text-neutral-600">Entry mode</legend>
+            <label class="flex gap-2">
+              <input type="radio" name="entryMode" value="weighted" checked />
+              <span>
+                <strong>Weighted</strong> — a contestant with N upload rows
+                gets N entries (duplicate names in your sheet = more odds)
+              </span>
+            </label>
+            <label class="flex gap-2">
+              <input type="radio" name="entryMode" value="uniform" />
+              <span>
+                <strong>Uniform</strong> — each contestant gets exactly one
+                entry regardless of duplicates (equal odds)
+              </span>
+            </label>
+          </fieldset>
           <button
             type="submit"
-            class="rounded bg-black px-4 py-2 text-white hover:bg-neutral-800"
+            class="justify-self-start rounded bg-black px-4 py-2 text-white hover:bg-neutral-800"
           >
-            Create
+            Create event
           </button>
         </form>
       )
@@ -79,13 +96,17 @@ const events = await tenantScopedDb(db, tenantId).events.list();
       const form = document.getElementById("new-event") as HTMLFormElement | null;
       form?.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const title = new FormData(form).get("title");
+        const data = new FormData(form);
+        const payload = {
+          title: data.get("title"),
+          entryMode: data.get("entryMode") ?? "weighted",
+        };
         const tenant = new URLSearchParams(location.search).get("tenant");
         const url = tenant ? `/api/events?tenant=${tenant}` : "/api/events";
         const res = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title }),
+          body: JSON.stringify(payload),
         });
         if (res.ok) {
           location.reload();

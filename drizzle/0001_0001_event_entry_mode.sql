@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `entry_mode` text DEFAULT 'weighted' NOT NULL;

@@ -7,6 +7,7 @@ export const prerender = false;
 
 const CreateEventSchema = z.object({
   title: z.string().min(1).max(200),
+  entryMode: z.enum(["weighted", "uniform"]).optional().default("weighted"),
 });
 
 function json(payload: unknown, status: number): Response {
@@ -52,6 +53,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     title: parsed.data.title,
     columnMapping: null,
     status: "setup",
+    entryMode: parsed.data.entryMode,
     currentPrizeIndex: 0,
     currentBatchIndex: 0,
     completedAt: null,

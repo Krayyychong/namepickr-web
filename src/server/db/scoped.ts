@@ -51,6 +51,13 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .set(patch)
           .where(and(eq(events.tenantId, tenantId), eq(events.id, eventId)));
       },
+
+      updateEntryMode: async (eventId: string, entryMode: "weighted" | "uniform") => {
+        await db
+          .update(events)
+          .set({ entryMode })
+          .where(and(eq(events.tenantId, tenantId), eq(events.id, eventId)));
+      },
     },
 
     participants: {
@@ -94,12 +101,18 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           return { addedContestants: 0, addedEntries: 0 };
         }
 
-        const existingRows = await db
+        const [event] = await db
+          .select({ entryMode: events.entryMode })
+          .from(events)
+          .where(and(eq(events.tenantId, tenantId), eq(events.id, eventId)));
+        const entryMode = event?.entryMode ?? "weighted";
+
+        const existingKeyRows = await db
           .select({ key: contestants.key })
           .from(contestants)
           .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)))
           .all();
-        const existingKeys = new Set(existingRows.map((r) => r.key));
+        const existingKeys = new Set(existingKeyRows.map((r) => r.key));
 
         const newContestants = nextContestants
           .filter((c) => !existingKeys.has(c.key))
@@ -116,21 +129,37 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           await db.insert(contestants).values(newContestants);
         }
 
-        const entryIdToContestantKey = new Map<string, string>();
-        for (const contestant of nextContestants) {
-          for (const entryId of contestant.entryIds) {
-            entryIdToContestantKey.set(entryId, contestant.key);
+        let entriesToInsert: { entryId: string; contestantKey: string }[];
+        if (entryMode === "uniform") {
+          const existingEntryKeys = await db
+            .select({ key: entries.contestantKey })
+            .from(entries)
+            .where(and(eq(entries.tenantId, tenantId), eq(entries.eventId, eventId)))
+            .all();
+          const alreadyHasEntry = new Set(existingEntryKeys.map((r) => r.key));
+          entriesToInsert = nextContestants
+            .filter((c) => !alreadyHasEntry.has(c.key))
+            .map((c) => ({ entryId: c.entryIds[0]!, contestantKey: c.key }));
+        } else {
+          const entryIdToContestantKey = new Map<string, string>();
+          for (const contestant of nextContestants) {
+            for (const entryId of contestant.entryIds) {
+              entryIdToContestantKey.set(entryId, contestant.key);
+            }
           }
+          entriesToInsert = [...entryIdToContestantKey.entries()].map(
+            ([entryId, contestantKey]) => ({ entryId, contestantKey }),
+          );
         }
-        const newEntries = rowsWithIds
-          .filter(({ id }) => entryIdToContestantKey.has(id))
-          .map(({ id, row }) => ({
-            id,
-            tenantId,
-            eventId,
-            row,
-            contestantKey: entryIdToContestantKey.get(id)!,
-          }));
+
+        const rowById = new Map(rowsWithIds.map((r) => [r.id, r.row]));
+        const newEntries = entriesToInsert.map(({ entryId, contestantKey }) => ({
+          id: entryId,
+          tenantId,
+          eventId,
+          row: rowById.get(entryId)!,
+          contestantKey,
+        }));
         if (newEntries.length > 0) {
           await db.insert(entries).values(newEntries);
         }

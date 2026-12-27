@@ -57,12 +57,24 @@ One lucky-draw session owned by a Tenant. Has a column mapping, zero or
 more Prizes, PresetRules, Entries, and the derived Contestants.
 
 Fields: `id`, `tenantId`, `title`, `columnMapping`, `status`,
-`currentPrizeIndex`, `currentBatchIndex`, `createdAt`, `completedAt`.
+`entryMode`, `currentPrizeIndex`, `currentBatchIndex`, `createdAt`,
+`completedAt`.
 
 Status: `setup | live | done`.
 
-Invariant: once `status = done`, no Draw may be added, no Entry may be
-inserted or removed.
+Entry mode: `weighted | uniform`.
+- `weighted` (default): a contestant with N upload rows receives N
+  Entries. Duplicates in the input raise the contestant's odds.
+  Matches classic raffle semantics where each ticket is one entry.
+- `uniform`: a contestant gets exactly one Entry regardless of upload
+  duplicates. The first-seen row per contestant key becomes the entry;
+  later duplicates are dropped. Odds are uniform across the pool.
+
+Invariants:
+- Once `status = done`, no Draw may be added, no Entry may be
+  inserted or removed.
+- Changing `entryMode` affects **future** uploads only. Existing
+  Entries are not retroactively rewritten.
 
 ### Prize
 A prize within an Event. Quantity, default batch size, display name.
