@@ -9,6 +9,8 @@ export default defineConfig({
 		entrypoint,
 		env: {
 			ASSETS: bindings.assets(),
+			DB: bindings.d1({ name: 'namepickr' }),
+			ADMIN_TOKEN: bindings.secret(),
 		},
 		observability: {
 			enabled: true,
