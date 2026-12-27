@@ -32,17 +32,26 @@ const events = await tenantScopedDb(db, tenantId).events.list();
         <p class="mb-8 text-neutral-500">No events yet.</p>
       ) : (
         <ul class="mb-8 divide-y divide-neutral-200 rounded border border-neutral-200">
-          {events.map((e) => (
-            <li class="flex items-center justify-between p-4">
-              <div>
-                <div class="font-medium">{e.title || "Untitled"}</div>
-                <div class="text-xs text-neutral-500">{e.id}</div>
-              </div>
-              <span class="rounded bg-neutral-100 px-2 py-0.5 text-xs uppercase tracking-wide text-neutral-600">
-                {e.status}
-              </span>
-            </li>
-          ))}
+          {events.map((e) => {
+            const search = Astro.url.search;
+            const href = `/admin/events/${e.id}${search}`;
+            return (
+              <li>
+                <a
+                  href={href}
+                  class="flex items-center justify-between p-4 hover:bg-neutral-50"
+                >
+                  <div>
+                    <div class="font-medium">{e.title || "Untitled"}</div>
+                    <div class="text-xs text-neutral-500">{e.id}</div>
+                  </div>
+                  <span class="rounded bg-neutral-100 px-2 py-0.5 text-xs uppercase tracking-wide text-neutral-600">
+                    {e.status}
+                  </span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       )
     }
