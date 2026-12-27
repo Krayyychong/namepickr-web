@@ -19,6 +19,7 @@ if (!event) {
 }
 
 const eventPrizes = await scoped.prizes.listForEvent(eventId);
+const participantCounts = await scoped.participants.countsForEvent(eventId);
 ---
 
 <html lang="en">
@@ -67,6 +68,32 @@ const eventPrizes = await scoped.prizes.listForEvent(eventId);
           </ol>
         )
       }
+    </section>
+
+    <section class="mb-8">
+      <h2 class="mb-3 text-lg font-semibold">Participants</h2>
+      <p class="text-sm text-neutral-600">
+        <strong>{participantCounts.contestants}</strong> unique
+        {" "}·{" "}
+        <strong>{participantCounts.entries}</strong> total entries
+      </p>
+      {user.role === "admin" && (
+        <form id="add-participants" class="mt-3 grid gap-3">
+          <textarea
+            name="names"
+            required
+            rows={6}
+            placeholder="One name per line. Repeat a name to give them more entries."
+            class="w-full rounded border border-neutral-300 px-3 py-2 font-mono text-sm"
+          />
+          <button
+            type="submit"
+            class="justify-self-start rounded bg-black px-4 py-2 text-white hover:bg-neutral-800"
+          >
+            Add participants
+          </button>
+        </form>
+      )}
     </section>
 
     {
@@ -120,30 +147,50 @@ const eventPrizes = await scoped.prizes.listForEvent(eventId);
     }
 
     <script define:vars={{ eventId }}>
-      const form = document.getElementById("new-prize");
-      form?.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const data = new FormData(form);
-        const payload = {
-          name: data.get("name"),
-          description: data.get("description") ?? "",
-          quantity: Number(data.get("quantity")),
-          defaultBatchSize: Number(data.get("defaultBatchSize") || 1),
-        };
+      function withTenant(path) {
         const tenant = new URLSearchParams(location.search).get("tenant");
-        const base = `/api/events/${eventId}/prizes`;
-        const url = tenant ? `${base}?tenant=${tenant}` : base;
-        const res = await fetch(url, {
+        return tenant ? `${path}?tenant=${tenant}` : path;
+      }
+      async function submitJson(path, payload) {
+        const res = await fetch(withTenant(path), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(payload),
         });
-        if (res.ok) {
-          location.reload();
+        if (res.ok) return { ok: true };
+        const body = await res.json().catch(() => null);
+        return { ok: false, message: body?.error?.message ?? String(res.status) };
+      }
+
+      const prizeForm = document.getElementById("new-prize");
+      prizeForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(prizeForm);
+        const result = await submitJson(`/api/events/${eventId}/prizes`, {
+          name: data.get("name"),
+          description: data.get("description") ?? "",
+          quantity: Number(data.get("quantity")),
+          defaultBatchSize: Number(data.get("defaultBatchSize") || 1),
+        });
+        if (result.ok) location.reload();
+        else alert(`Add prize failed: ${result.message}`);
+      });
+
+      const participantsForm = document.getElementById("add-participants");
+      participantsForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const raw = String(new FormData(participantsForm).get("names") ?? "");
+        const names = raw.split("\n").map((s) => s.trim()).filter(Boolean);
+        if (names.length === 0) {
+          alert("Paste at least one name.");
           return;
         }
-        const body = await res.json().catch(() => null);
-        alert(`Add failed: ${body?.error?.message ?? res.status}`);
+        const result = await submitJson(
+          `/api/events/${eventId}/participants`,
+          { names },
+        );
+        if (result.ok) location.reload();
+        else alert(`Add participants failed: ${result.message}`);
       });
     </script>
   </body>

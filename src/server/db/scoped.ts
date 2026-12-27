@@ -1,9 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
+import { normalizeField } from "../../lib/picker/identity.js";
 import type { NewEvent, NewPrize } from "../../types/db.js";
 import { ulid } from "../ids.js";
 import type { Db } from "./index.js";
-import { events, prizes } from "./schema.js";
+import { contestants, entries, events, prizes } from "./schema.js";
 
 export type TenantScopedDb = ReturnType<typeof tenantScopedDb>;
 
@@ -26,6 +27,93 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .values({ ...input, id: ulid(), tenantId })
           .returning();
         return row;
+      },
+    },
+
+    participants: {
+      countsForEvent: async (eventId: string) => {
+        const [row] = await db
+          .select({
+            entries: sql<number>`count(*)`.as("entries"),
+          })
+          .from(entries)
+          .where(and(eq(entries.tenantId, tenantId), eq(entries.eventId, eventId)));
+        const [cRow] = await db
+          .select({
+            contestants: sql<number>`count(*)`.as("contestants"),
+          })
+          .from(contestants)
+          .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)));
+        return {
+          entries: Number(row?.entries ?? 0),
+          contestants: Number(cRow?.contestants ?? 0),
+        };
+      },
+
+      listContestantsForEvent: (eventId: string) =>
+        db
+          .select()
+          .from(contestants)
+          .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)))
+          .all(),
+
+      addNames: async (eventId: string, names: string[]) => {
+        const byKey = new Map<string, { display: string; occurrences: number }>();
+        for (const raw of names) {
+          const key = normalizeField(raw);
+          if (!key) continue;
+          const existing = byKey.get(key);
+          if (existing) {
+            existing.occurrences++;
+          } else {
+            byKey.set(key, { display: String(raw).trim(), occurrences: 1 });
+          }
+        }
+        if (byKey.size === 0) {
+          return { addedContestants: 0, addedEntries: 0 };
+        }
+
+        const existingRows = await db
+          .select({ key: contestants.key })
+          .from(contestants)
+          .where(and(eq(contestants.tenantId, tenantId), eq(contestants.eventId, eventId)))
+          .all();
+        const existingKeys = new Set(existingRows.map((r) => r.key));
+
+        const newContestants = [...byKey.entries()]
+          .filter(([key]) => !existingKeys.has(key))
+          .map(([key, { display }]) => ({
+            id: ulid(),
+            tenantId,
+            eventId,
+            key,
+            displayName: display,
+            displaySuffix: "",
+            prizeWonId: null,
+          }));
+
+        if (newContestants.length > 0) {
+          await db.insert(contestants).values(newContestants);
+        }
+
+        const newEntries = [...byKey.entries()].flatMap(([key, { display, occurrences }]) =>
+          Array.from({ length: occurrences }, () => ({
+            id: ulid(),
+            tenantId,
+            eventId,
+            row: { name: display },
+            contestantKey: key,
+          })),
+        );
+
+        if (newEntries.length > 0) {
+          await db.insert(entries).values(newEntries);
+        }
+
+        return {
+          addedContestants: newContestants.length,
+          addedEntries: newEntries.length,
+        };
       },
     },
 
