@@ -1,0 +1,150 @@
+---
+export const prerender = false;
+
+import "../../../styles/globals.css";
+import { tenantScopedDb } from "../../../server/db/scoped.js";
+
+const { user, tenantId, db } = Astro.locals;
+
+if (!user || !tenantId) {
+  return Astro.redirect("/sign-in");
+}
+
+const eventId = Astro.params.id!;
+const scoped = tenantScopedDb(db, tenantId);
+const event = await scoped.events.get(eventId);
+
+if (!event) {
+  return new Response("Event not found", { status: 404 });
+}
+
+const eventPrizes = await scoped.prizes.listForEvent(eventId);
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{event.title} · namepickr</title>
+  </head>
+  <body class="mx-auto max-w-3xl p-6">
+    <nav class="mb-4 text-sm">
+      <a href="/admin" class="text-neutral-500 hover:underline">← Events</a>
+    </nav>
+
+    <header class="mb-8">
+      <div class="flex items-baseline justify-between">
+        <h1 class="text-2xl font-semibold">{event.title}</h1>
+        <span class="rounded bg-neutral-100 px-2 py-0.5 text-xs uppercase tracking-wide text-neutral-600">
+          {event.status}
+        </span>
+      </div>
+      <div class="text-xs text-neutral-500">{event.id}</div>
+    </header>
+
+    <section class="mb-8">
+      <h2 class="mb-3 text-lg font-semibold">Prizes</h2>
+      {
+        eventPrizes.length === 0 ? (
+          <p class="text-neutral-500">No prizes yet.</p>
+        ) : (
+          <ol class="divide-y divide-neutral-200 rounded border border-neutral-200">
+            {eventPrizes.map((p, i) => (
+              <li class="flex items-center justify-between p-4">
+                <div>
+                  <div class="font-medium">
+                    {i + 1}. {p.name}
+                  </div>
+                  {p.description && (
+                    <div class="text-sm text-neutral-600">{p.description}</div>
+                  )}
+                </div>
+                <div class="text-sm text-neutral-600">
+                  qty <strong>{p.quantity}</strong> · batch {p.defaultBatchSize}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+
+    {
+      user.role === "admin" && (
+        <section>
+          <h2 class="mb-3 text-lg font-semibold">Add prize</h2>
+          <form id="new-prize" class="grid gap-3">
+            <input
+              name="name"
+              required
+              placeholder="Prize name"
+              class="rounded border border-neutral-300 px-3 py-2"
+            />
+            <input
+              name="description"
+              placeholder="Description (optional)"
+              class="rounded border border-neutral-300 px-3 py-2"
+            />
+            <div class="flex gap-3">
+              <label class="flex-1">
+                <span class="mb-1 block text-xs text-neutral-600">Quantity</span>
+                <input
+                  name="quantity"
+                  type="number"
+                  min="1"
+                  value="1"
+                  required
+                  class="w-full rounded border border-neutral-300 px-3 py-2"
+                />
+              </label>
+              <label class="flex-1">
+                <span class="mb-1 block text-xs text-neutral-600">Batch size</span>
+                <input
+                  name="defaultBatchSize"
+                  type="number"
+                  min="1"
+                  value="1"
+                  class="w-full rounded border border-neutral-300 px-3 py-2"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              class="justify-self-start rounded bg-black px-4 py-2 text-white hover:bg-neutral-800"
+            >
+              Add prize
+            </button>
+          </form>
+        </section>
+      )
+    }
+
+    <script define:vars={{ eventId }}>
+      const form = document.getElementById("new-prize");
+      form?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const payload = {
+          name: data.get("name"),
+          description: data.get("description") ?? "",
+          quantity: Number(data.get("quantity")),
+          defaultBatchSize: Number(data.get("defaultBatchSize") || 1),
+        };
+        const tenant = new URLSearchParams(location.search).get("tenant");
+        const base = `/api/events/${eventId}/prizes`;
+        const url = tenant ? `${base}?tenant=${tenant}` : base;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          location.reload();
+          return;
+        }
+        const body = await res.json().catch(() => null);
+        alert(`Add failed: ${body?.error?.message ?? res.status}`);
+      });
+    </script>
+  </body>
+</html>
