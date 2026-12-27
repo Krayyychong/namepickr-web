@@ -1,102 +1,105 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 
-import { extractNames, parseSheet } from "./parse.js";
+import { detectColumnMapping, parseSheet, readWorkbook } from "./parse.js";
 
-function makeSheet(rows: unknown[][]): ArrayBuffer {
-  const ws = XLSX.utils.aoa_to_sheet(rows);
+function makeWorkbook(sheets: Record<string, unknown[][]>): ArrayBuffer {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-  const out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
-  return out as ArrayBuffer;
-}
-
-function makeCsv(text: string): ArrayBuffer {
-  const ws = XLSX.utils.aoa_to_sheet(
-    text.split("\n").map((l) => l.split(",")),
-  );
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+  for (const [name, rows] of Object.entries(sheets)) {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 
-describe("parseSheet", () => {
-  it("returns empty on empty input", () => {
-    const empty = makeSheet([]);
-    const r = parseSheet(empty);
-    expect(r.headers).toEqual([]);
-    expect(r.rows).toEqual([]);
+describe("readWorkbook", () => {
+  it("returns every sheet name", () => {
+    const bytes = makeWorkbook({
+      Summary: [["note"]],
+      Entries: [["Name"], ["Alice"]],
+    });
+    const { summary } = readWorkbook(bytes);
+    expect(summary.sheetNames).toEqual(["Summary", "Entries"]);
   });
 
-  it("extracts headers and rows from a simple sheet", () => {
-    const bytes = makeSheet([
-      ["Name", "IC", "Phone"],
-      ["John Tan", "900101-14-1234", "0123456789"],
-      ["Alice", "910202-10-5678", "0129876543"],
-    ]);
-    const r = parseSheet(bytes);
-    expect(r.headers).toEqual(["Name", "IC", "Phone"]);
-    expect(r.rows).toHaveLength(2);
-    expect(r.rows[0]).toEqual(["John Tan", "900101-14-1234", "0123456789"]);
+  it("defaultSheet is the first non-empty sheet", () => {
+    const bytes = makeWorkbook({
+      Empty: [],
+      Entries: [["Name"], ["Alice"]],
+    });
+    const { summary } = readWorkbook(bytes);
+    expect(summary.defaultSheet).toBe("Entries");
   });
 
-  it("coerces numeric cells to trimmed strings", () => {
-    const bytes = makeSheet([
-      ["Name", "Age"],
-      ["John", 25],
-    ]);
-    const r = parseSheet(bytes);
-    expect(r.rows[0]).toEqual(["John", "25"]);
-  });
-
-  it("fills missing cells with empty string", () => {
-    const bytes = makeSheet([
-      ["Name", "IC"],
-      ["John"],
-    ]);
-    const r = parseSheet(bytes);
-    expect(r.rows[0]).toEqual(["John", ""]);
-  });
-
-  it("parses CSV files via xlsx", () => {
-    const bytes = makeCsv("Name,Phone\nAlice,0123\nBob,0456");
-    const r = parseSheet(bytes);
-    expect(r.headers).toEqual(["Name", "Phone"]);
-    expect(r.rows).toEqual([
-      ["Alice", "0123"],
-      ["Bob", "0456"],
-    ]);
+  it("defaultSheet falls back to the first sheet when all are empty", () => {
+    const bytes = makeWorkbook({
+      Sheet1: [],
+      Sheet2: [],
+    });
+    const { summary } = readWorkbook(bytes);
+    expect(summary.defaultSheet).toBe("Sheet1");
   });
 });
 
-describe("extractNames", () => {
-  const sample = {
-    headers: ["Name", "Phone"],
-    rows: [
-      ["Alice", "0123"],
-      ["Bob", "0456"],
-      ["", "0789"],
-      ["Carol", ""],
-    ],
-  };
-
-  it("picks the chosen column, skipping blank values", () => {
-    expect(extractNames(sample, 0)).toEqual(["Alice", "Bob", "Carol"]);
-  });
-
-  it("returns [] for an out-of-range column", () => {
-    expect(extractNames(sample, 5)).toEqual([]);
-    expect(extractNames(sample, -1)).toEqual([]);
-  });
-
-  it("returns [] when the chosen column has no non-empty values", () => {
-    const empty = {
-      headers: ["A", "B"],
-      rows: [
-        ["", "x"],
-        ["", "y"],
+describe("parseSheet", () => {
+  it("returns headers + typed rows (all strings, trimmed)", () => {
+    const bytes = makeWorkbook({
+      Entries: [
+        ["Name", "IC", "Phone"],
+        ["John Tan", "900101-14-1234", "0123456789"],
+        ["Alice", "910202-10-5678", "0129876543"],
       ],
-    };
-    expect(extractNames(empty, 0)).toEqual([]);
+    });
+    const { workbook } = readWorkbook(bytes);
+    const s = parseSheet(workbook, "Entries");
+    expect(s.headers).toEqual(["Name", "IC", "Phone"]);
+    expect(s.rows).toEqual([
+      { Name: "John Tan", IC: "900101-14-1234", Phone: "0123456789" },
+      { Name: "Alice", IC: "910202-10-5678", Phone: "0129876543" },
+    ]);
+  });
+
+  it("skips preamble rows and detects the real header", () => {
+    const bytes = makeWorkbook({
+      Entries: [
+        ["Participant List - Q4 2026"],
+        [""],
+        ["Name", "IC"],
+        ["Alice", "123"],
+      ],
+    });
+    const { workbook } = readWorkbook(bytes);
+    const s = parseSheet(workbook, "Entries");
+    expect(s.headers).toEqual(["Name", "IC"]);
+    expect(s.rows[0]).toEqual({ Name: "Alice", IC: "123" });
+  });
+
+  it("returns empty for a missing sheet", () => {
+    const bytes = makeWorkbook({ Entries: [["Name"], ["Alice"]] });
+    const { workbook } = readWorkbook(bytes);
+    const s = parseSheet(workbook, "DoesNotExist");
+    expect(s).toEqual({ headers: [], rows: [] });
+  });
+});
+
+describe("detectColumnMapping", () => {
+  it("picks Name + IC + Phone when all are present", () => {
+    const m = detectColumnMapping(["Name", "IC", "Phone", "Dept"]);
+    expect(m.nameColumn).toBe("Name");
+    expect(m.identityColumns).toEqual(["Name", "IC", "Phone"]);
+    expect(m.displaySuffix).toEqual({ kind: "last4", column: "IC" });
+  });
+
+  it("falls back to column 0 as name when no name pattern matches", () => {
+    const m = detectColumnMapping(["Dept", "Email"]);
+    expect(m.nameColumn).toBe("Dept");
+    expect(m.identityColumns).toEqual(["Dept"]);
+    expect(m.displaySuffix).toEqual({ kind: "none" });
+  });
+
+  it("uses none suffix when IC is absent", () => {
+    const m = detectColumnMapping(["Name", "Phone"]);
+    expect(m.displaySuffix).toEqual({ kind: "none" });
+    expect(m.identityColumns).toEqual(["Name", "Phone"]);
   });
 });

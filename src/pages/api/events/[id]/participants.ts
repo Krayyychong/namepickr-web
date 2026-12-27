@@ -1,12 +1,30 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 
+import type { Row } from "../../../../lib/picker/types.js";
 import { tenantScopedDb } from "../../../../server/db/scoped.js";
 
 export const prerender = false;
 
+const DisplaySuffixSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("last4"), column: z.string().min(1) }),
+  z.object({ kind: z.literal("full"), column: z.string().min(1) }),
+  z.object({ kind: z.literal("column"), column: z.string().min(1) }),
+]);
+
+const ColumnMappingSchema = z.object({
+  nameColumn: z.string().min(1),
+  identityColumns: z.array(z.string().min(1)).min(1),
+  displaySuffix: DisplaySuffixSchema,
+});
+
 const AddParticipantsSchema = z.object({
-  names: z.array(z.string()).min(1).max(50000),
+  columnMapping: ColumnMappingSchema,
+  rows: z
+    .array(z.record(z.string(), z.unknown()))
+    .min(1)
+    .max(50000),
 });
 
 function json(payload: unknown, status: number): Response {
@@ -65,6 +83,24 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     );
   }
 
-  const result = await scoped.participants.addNames(eventId, parsed.data.names);
+  const { columnMapping, rows } = parsed.data;
+  if (!columnMapping.identityColumns.includes(columnMapping.nameColumn)) {
+    return json(
+      {
+        ok: false,
+        error: {
+          code: "validation_failed",
+          message: "nameColumn must be included in identityColumns",
+        },
+      },
+      400,
+    );
+  }
+
+  const result = await scoped.participants.addRows(
+    eventId,
+    rows as Row[],
+    columnMapping,
+  );
   return json({ ok: true, data: result }, 201);
 };
