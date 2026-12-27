@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import { normalizeField } from "../../lib/picker/identity.js";
+import { dedupeIntoContestants } from "../../lib/picker/identity.js";
+import type { ColumnMapping, Row } from "../../lib/picker/types.js";
 import type {
   NewAuditLog,
   NewDraw,
@@ -82,19 +83,14 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .where(and(eq(entries.tenantId, tenantId), eq(entries.eventId, eventId)))
           .all(),
 
-      addNames: async (eventId: string, names: string[]) => {
-        const byKey = new Map<string, { display: string; occurrences: number }>();
-        for (const raw of names) {
-          const key = normalizeField(raw);
-          if (!key) continue;
-          const existing = byKey.get(key);
-          if (existing) {
-            existing.occurrences++;
-          } else {
-            byKey.set(key, { display: String(raw).trim(), occurrences: 1 });
-          }
-        }
-        if (byKey.size === 0) {
+      addRows: async (
+        eventId: string,
+        rows: Row[],
+        mapping: ColumnMapping,
+      ) => {
+        const rowsWithIds = rows.map((row) => ({ id: ulid(), row }));
+        const nextContestants = dedupeIntoContestants(rowsWithIds, mapping);
+        if (nextContestants.length === 0) {
           return { addedContestants: 0, addedEntries: 0 };
         }
 
@@ -105,35 +101,44 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .all();
         const existingKeys = new Set(existingRows.map((r) => r.key));
 
-        const newContestants = [...byKey.entries()]
-          .filter(([key]) => !existingKeys.has(key))
-          .map(([key, { display }]) => ({
+        const newContestants = nextContestants
+          .filter((c) => !existingKeys.has(c.key))
+          .map((c) => ({
             id: ulid(),
             tenantId,
             eventId,
-            key,
-            displayName: display,
-            displaySuffix: "",
+            key: c.key,
+            displayName: c.displayName,
+            displaySuffix: c.displaySuffix,
             prizeWonId: null,
           }));
-
         if (newContestants.length > 0) {
           await db.insert(contestants).values(newContestants);
         }
 
-        const newEntries = [...byKey.entries()].flatMap(([key, { display, occurrences }]) =>
-          Array.from({ length: occurrences }, () => ({
-            id: ulid(),
+        const entryIdToContestantKey = new Map<string, string>();
+        for (const contestant of nextContestants) {
+          for (const entryId of contestant.entryIds) {
+            entryIdToContestantKey.set(entryId, contestant.key);
+          }
+        }
+        const newEntries = rowsWithIds
+          .filter(({ id }) => entryIdToContestantKey.has(id))
+          .map(({ id, row }) => ({
+            id,
             tenantId,
             eventId,
-            row: { name: display },
-            contestantKey: key,
-          })),
-        );
-
+            row,
+            contestantKey: entryIdToContestantKey.get(id)!,
+          }));
         if (newEntries.length > 0) {
           await db.insert(entries).values(newEntries);
         }
+
+        await db
+          .update(events)
+          .set({ columnMapping: mapping })
+          .where(and(eq(events.tenantId, tenantId), eq(events.id, eventId)));
 
         return {
           addedContestants: newContestants.length,

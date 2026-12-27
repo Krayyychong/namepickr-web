@@ -51,7 +51,15 @@ async function seedReadyEvent(fixture: TestDb) {
     quantity: 2,
     defaultBatchSize: 1,
   });
-  await scoped.participants.addNames(ev.id, ["Alice", "Bob", "Carol"]);
+  await scoped.participants.addRows(
+    ev.id,
+    [{ Name: "Alice" }, { Name: "Bob" }, { Name: "Carol" }],
+    {
+      nameColumn: "Name",
+      identityColumns: ["Name"],
+      displaySuffix: { kind: "none" },
+    },
+  );
   return { tenantId: t.id, user: admin.user, eventId: ev.id };
 }
 
