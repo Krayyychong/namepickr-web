@@ -141,22 +141,14 @@ export function LiveView(props: LiveViewProps) {
             Ready to draw {batchSize} winner{batchSize === 1 ? "" : "s"}
           </div>
         )}
-        {phase === "drawing" && winners.length > 0 && (
-          <FlashGrid
-            pool={cyclePool}
-            winners={winners}
-            onDone={onAnimationDone}
-          />
-        )}
-        {phase === "awaiting_continue" && (
-          <FlashGrid
-            pool={cyclePool}
-            winners={winners}
-            onDone={() => {
-              /* already done */
-            }}
-          />
-        )}
+        {(phase === "drawing" || phase === "awaiting_continue") &&
+          winners.length > 0 && (
+            <FlashGrid
+              pool={cyclePool}
+              winners={winners}
+              onDone={onAnimationDone}
+            />
+          )}
       </div>
 
       <div className="flex flex-col items-center gap-3">
