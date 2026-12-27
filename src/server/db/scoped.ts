@@ -21,6 +21,21 @@ import {
 
 export type TenantScopedDb = ReturnType<typeof tenantScopedDb>;
 
+// shortcut: D1 caps bound parameters per statement at ~100. Chunk any
+// bulk insert so (rows × columns) stays well below. Replace with
+// `db.batch([...])` round-trip batching when latency on big uploads
+// starts to matter.
+export const MAX_PARAMS_PER_STMT = 90;
+
+export function chunkForColumns<T>(rows: T[], columnsPerRow: number): T[][] {
+  const chunkSize = Math.max(1, Math.floor(MAX_PARAMS_PER_STMT / columnsPerRow));
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    out.push(rows.slice(i, i + chunkSize));
+  }
+  return out;
+}
+
 export function tenantScopedDb(db: Db, tenantId: string) {
   return {
     events: {
@@ -126,7 +141,9 @@ export function tenantScopedDb(db: Db, tenantId: string) {
             prizeWonId: null,
           }));
         if (newContestants.length > 0) {
-          await db.insert(contestants).values(newContestants);
+          for (const chunk of chunkForColumns(newContestants, 7)) {
+            await db.insert(contestants).values(chunk);
+          }
         }
 
         let entriesToInsert: { entryId: string; contestantKey: string }[];
@@ -161,7 +178,9 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           contestantKey,
         }));
         if (newEntries.length > 0) {
-          await db.insert(entries).values(newEntries);
+          for (const chunk of chunkForColumns(newEntries, 5)) {
+            await db.insert(entries).values(chunk);
+          }
         }
 
         await db

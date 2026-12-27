@@ -97,10 +97,18 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     );
   }
 
-  const result = await scoped.participants.addRows(
-    eventId,
-    rows as Row[],
-    columnMapping,
-  );
-  return json({ ok: true, data: result }, 201);
+  try {
+    const result = await scoped.participants.addRows(
+      eventId,
+      rows as Row[],
+      columnMapping,
+    );
+    return json({ ok: true, data: result }, 201);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "unknown";
+    return json(
+      { ok: false, error: { code: "server_error", message } },
+      500,
+    );
+  }
 };
