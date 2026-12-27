@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Tenant } from "../../types/db.js";
@@ -24,4 +25,8 @@ export async function createTenant(db: Db, input: CreateTenantInput): Promise<Te
     })
     .returning();
   return row;
+}
+
+export async function findTenantBySlug(db: Db, slug: string): Promise<Tenant | undefined> {
+  return db.select().from(tenants).where(eq(tenants.slug, slug)).get();
 }
