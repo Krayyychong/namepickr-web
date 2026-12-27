@@ -243,6 +243,38 @@ export function tenantScopedDb(db: Db, tenantId: string) {
           .returning();
         return row;
       },
+
+      update: async (
+        prizeId: string,
+        patch: Partial<Pick<NewPrize, "name" | "description" | "quantity" | "defaultBatchSize">>,
+      ) => {
+        if (Object.keys(patch).length === 0) return null;
+        const [row] = await db
+          .update(prizes)
+          .set(patch)
+          .where(and(eq(prizes.tenantId, tenantId), eq(prizes.id, prizeId)))
+          .returning();
+        return row ?? null;
+      },
+
+      delete: async (
+        prizeId: string,
+      ): Promise<{ ok: true } | { ok: false; reason: "has_draws" | "not_found" }> => {
+        const [prize] = await db
+          .select({ id: prizes.id })
+          .from(prizes)
+          .where(and(eq(prizes.tenantId, tenantId), eq(prizes.id, prizeId)));
+        if (!prize) return { ok: false, reason: "not_found" };
+        const [drawCount] = await db
+          .select({ n: sql<number>`count(*)`.as("n") })
+          .from(draws)
+          .where(and(eq(draws.tenantId, tenantId), eq(draws.prizeId, prizeId)));
+        if (Number(drawCount?.n ?? 0) > 0) return { ok: false, reason: "has_draws" };
+        await db
+          .delete(prizes)
+          .where(and(eq(prizes.tenantId, tenantId), eq(prizes.id, prizeId)));
+        return { ok: true };
+      },
     },
 
     draws: {

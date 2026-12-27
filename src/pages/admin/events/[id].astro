@@ -77,18 +77,92 @@ const participantCounts = await scoped.participants.countsForEvent(eventId);
         ) : (
           <ol class="divide-y divide-neutral-200 rounded border border-neutral-200">
             {eventPrizes.map((p, i) => (
-              <li class="flex items-center justify-between p-4">
-                <div>
-                  <div class="font-medium">
-                    {i + 1}. {p.name}
+              <li data-prize-id={p.id} class="p-4">
+                <div class="flex items-center justify-between gap-3 prize-view">
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium">
+                      {i + 1}. <span class="prize-name">{p.name}</span>
+                    </div>
+                    {p.description && (
+                      <div class="text-sm text-neutral-600 prize-desc">{p.description}</div>
+                    )}
                   </div>
-                  {p.description && (
-                    <div class="text-sm text-neutral-600">{p.description}</div>
+                  <div class="whitespace-nowrap text-sm text-neutral-600">
+                    qty <strong class="prize-qty">{p.quantity}</strong> · batch{" "}
+                    <strong class="prize-batch">{p.defaultBatchSize}</strong>
+                  </div>
+                  {user.role === "admin" && (
+                    <div class="flex gap-1">
+                      <button
+                        type="button"
+                        data-action="edit-prize"
+                        class="rounded border border-neutral-300 px-2 py-1 text-xs hover:bg-neutral-100"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        data-action="delete-prize"
+                        class="rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   )}
                 </div>
-                <div class="text-sm text-neutral-600">
-                  qty <strong>{p.quantity}</strong> · batch {p.defaultBatchSize}
-                </div>
+                {user.role === "admin" && (
+                  <form class="prize-edit mt-3 hidden grid gap-2" data-form="edit-prize">
+                    <input
+                      name="name"
+                      required
+                      value={p.name}
+                      class="rounded border border-neutral-300 px-2 py-1 text-sm"
+                    />
+                    <input
+                      name="description"
+                      value={p.description ?? ""}
+                      placeholder="Description (optional)"
+                      class="rounded border border-neutral-300 px-2 py-1 text-sm"
+                    />
+                    <div class="flex gap-2">
+                      <label class="flex-1 text-xs text-neutral-600">
+                        Qty
+                        <input
+                          name="quantity"
+                          type="number"
+                          min="1"
+                          value={p.quantity}
+                          class="mt-1 w-full rounded border border-neutral-300 px-2 py-1 text-sm"
+                        />
+                      </label>
+                      <label class="flex-1 text-xs text-neutral-600">
+                        Batch
+                        <input
+                          name="defaultBatchSize"
+                          type="number"
+                          min="1"
+                          value={p.defaultBatchSize}
+                          class="mt-1 w-full rounded border border-neutral-300 px-2 py-1 text-sm"
+                        />
+                      </label>
+                    </div>
+                    <div class="flex gap-2">
+                      <button
+                        type="submit"
+                        class="rounded bg-black px-3 py-1 text-xs font-semibold text-white"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        data-action="cancel-edit"
+                        class="rounded border border-neutral-300 px-3 py-1 text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </li>
             ))}
           </ol>
@@ -205,6 +279,59 @@ const participantCounts = await scoped.participants.countsForEvent(eventId);
           const body = await res.json().catch(() => null);
           alert(`Change failed: ${body?.error?.message ?? res.status}`);
         }
+      });
+
+      document.querySelectorAll("li[data-prize-id]").forEach((li) => {
+        const prizeId = li.getAttribute("data-prize-id");
+        const view = li.querySelector(".prize-view");
+        const form = li.querySelector("form.prize-edit");
+
+        li.querySelector('[data-action="edit-prize"]')?.addEventListener("click", () => {
+          view?.classList.add("hidden");
+          form?.classList.remove("hidden");
+          form?.classList.add("grid");
+        });
+
+        li.querySelector('[data-action="cancel-edit"]')?.addEventListener("click", () => {
+          form?.classList.add("hidden");
+          form?.classList.remove("grid");
+          view?.classList.remove("hidden");
+        });
+
+        li.querySelector('[data-action="delete-prize"]')?.addEventListener("click", async () => {
+          if (!confirm("Delete this prize? Cannot be undone.")) return;
+          const res = await fetch(withTenant(`/api/events/${eventId}/prizes/${prizeId}`), {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            location.reload();
+            return;
+          }
+          const body = await res.json().catch(() => null);
+          alert(`Delete failed: ${body?.error?.message ?? res.status}`);
+        });
+
+        form?.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const data = new FormData(form);
+          const payload = {
+            name: data.get("name"),
+            description: data.get("description") ?? "",
+            quantity: Number(data.get("quantity")),
+            defaultBatchSize: Number(data.get("defaultBatchSize") || 1),
+          };
+          const res = await fetch(withTenant(`/api/events/${eventId}/prizes/${prizeId}`), {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) {
+            location.reload();
+            return;
+          }
+          const body = await res.json().catch(() => null);
+          alert(`Save failed: ${body?.error?.message ?? res.status}`);
+        });
       });
     </script>
   </body>
