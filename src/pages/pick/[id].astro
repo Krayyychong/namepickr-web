@@ -1,0 +1,106 @@
+---
+export const prerender = false;
+
+import "../../styles/globals.css";
+import { LiveView } from "../../components/picker/LiveView.tsx";
+import { tenantScopedDb } from "../../server/db/scoped.js";
+import { loadPickerState } from "../../server/services/picker-state.js";
+
+const { user, tenantId, db } = Astro.locals;
+
+if (!user || !tenantId) {
+  return Astro.redirect("/sign-in");
+}
+if (user.role !== "admin" && user.role !== "operator") {
+  return new Response("Forbidden", { status: 403 });
+}
+
+const eventId = Astro.params.id!;
+const scoped = tenantScopedDb(db, tenantId);
+const state = await loadPickerState(scoped, eventId);
+
+if (!state) {
+  return new Response("Event not found", { status: 404 });
+}
+
+const totalPrizes = state.prizes.length;
+const currentPrize = state.prizes[state.currentPrizeIndex];
+const isComplete =
+  totalPrizes > 0 &&
+  state.prizes.every(
+    (p) => p.drawn.reduce((s, b) => s + b.winnerKeys.length, 0) >= p.quantity,
+  );
+
+const tenantSlug = new URL(Astro.request.url).searchParams.get("tenant");
+
+const contestantsLite = state.contestants.map((c) => ({
+  key: c.key,
+  displayName: c.displayName,
+  displaySuffix: c.displaySuffix,
+  prizeWonId: c.prizeWonId,
+}));
+const entriesLite = state.entries.map((e) => ({
+  id: e.id,
+  contestantKey: e.contestantKey,
+}));
+
+const drawnSoFar = currentPrize
+  ? currentPrize.drawn.reduce((s, b) => s + b.winnerKeys.length, 0)
+  : 0;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{state.title || "Live Draw"} · namepickr</title>
+  </head>
+  <body class="mx-auto flex min-h-screen max-w-4xl flex-col p-8">
+    <header class="mb-6 flex items-baseline justify-between">
+      <h1 class="text-xl font-semibold">{state.title || "Live Draw"}</h1>
+      <a
+        href={`/admin/events/${eventId}${Astro.url.search}`}
+        class="text-sm text-neutral-500 hover:underline"
+      >
+        Exit to admin
+      </a>
+    </header>
+
+    <main class="flex-1">
+      {
+        totalPrizes === 0 ? (
+          <div class="flex min-h-64 items-center justify-center text-neutral-500">
+            This event has no prizes yet. Add some in admin first.
+          </div>
+        ) : state.entries.length === 0 ? (
+          <div class="flex min-h-64 items-center justify-center text-neutral-500">
+            This event has no participants yet. Add some in admin first.
+          </div>
+        ) : isComplete || !currentPrize ? (
+          <div class="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <h2 class="text-3xl font-bold">Event complete</h2>
+            <p class="text-neutral-600">
+              {state.prizes.length} prizes drawn across{" "}
+              {state.contestants.filter((c) => c.prizeWonId).length} winners.
+            </p>
+          </div>
+        ) : (
+          <LiveView
+            client:load
+            eventId={eventId}
+            tenantSlug={tenantSlug}
+            prizeName={currentPrize.name}
+            prizeDescription={currentPrize.description}
+            prizeQuantity={currentPrize.quantity}
+            drawnSoFar={drawnSoFar}
+            defaultBatchSize={currentPrize.defaultBatchSize}
+            prizeIndex={state.currentPrizeIndex}
+            totalPrizes={totalPrizes}
+            contestants={contestantsLite}
+            entries={entriesLite}
+          />
+        )
+      }
+    </main>
+  </body>
+</html>
