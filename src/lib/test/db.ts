@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createClient, type Client } from "@libsql/client";
@@ -13,16 +13,24 @@ export interface TestDb {
   close: () => Promise<void>;
 }
 
-const MIGRATION_PATH = join(process.cwd(), "drizzle", "0000_0000_initial.sql");
+const MIGRATION_DIR = join(process.cwd(), "drizzle");
+
+function migrationFiles(): string[] {
+  return readdirSync(MIGRATION_DIR)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+}
 
 export async function makeTestDb(): Promise<TestDb> {
   const client = createClient({ url: ":memory:" });
-  const migration = readFileSync(MIGRATION_PATH, "utf8");
 
-  for (const raw of migration.split("--> statement-breakpoint")) {
-    const sql = raw.trim();
-    if (!sql) continue;
-    await client.execute(sql);
+  for (const file of migrationFiles()) {
+    const sqlText = readFileSync(join(MIGRATION_DIR, file), "utf8");
+    for (const raw of sqlText.split("--> statement-breakpoint")) {
+      const sql = raw.trim();
+      if (!sql) continue;
+      await client.execute(sql);
+    }
   }
 
   const db = drizzle(client, { schema }) as unknown as Db;

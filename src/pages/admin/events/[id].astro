@@ -48,6 +48,25 @@ const participantCounts = await scoped.participants.countsForEvent(eventId);
         </span>
       </div>
       <div class="text-xs text-neutral-500">{event.id}</div>
+
+      <div class="mt-4 flex items-center gap-3 text-sm">
+        <span class="text-neutral-500">Entry mode:</span>
+        {user.role === "admin" ? (
+          <select
+            id="entry-mode"
+            class="rounded border border-neutral-300 px-2 py-1 text-sm"
+          >
+            <option value="weighted" selected={event.entryMode === "weighted"}>
+              Weighted (duplicates count)
+            </option>
+            <option value="uniform" selected={event.entryMode === "uniform"}>
+              Uniform (one entry each)
+            </option>
+          </select>
+        ) : (
+          <span class="font-medium">{event.entryMode}</span>
+        )}
+      </div>
     </header>
 
     <section class="mb-8">
@@ -173,6 +192,20 @@ const participantCounts = await scoped.participants.countsForEvent(eventId);
       });
 
       // participants form is now the ParticipantUpload React island above
+
+      const entryModeSelect = document.getElementById("entry-mode");
+      entryModeSelect?.addEventListener("change", async (event) => {
+        const next = event.target.value;
+        const res = await fetch(withTenant(`/api/events/${eventId}/entry-mode`), {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ entryMode: next }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          alert(`Change failed: ${body?.error?.message ?? res.status}`);
+        }
+      });
     </script>
   </body>
 </html>
