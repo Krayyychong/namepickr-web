@@ -1,0 +1,92 @@
+---
+export const prerender = false;
+
+import "../styles/globals.css";
+import { tenantScopedDb } from "../server/db/scoped.js";
+
+const { user, tenantId, db } = Astro.locals;
+
+if (!user || !tenantId) {
+  return Astro.redirect("/sign-in");
+}
+
+const events = await tenantScopedDb(db, tenantId).events.list();
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Admin · namepickr</title>
+  </head>
+  <body class="mx-auto max-w-3xl p-6">
+    <header class="mb-8 flex items-baseline justify-between">
+      <h1 class="text-2xl font-semibold">Events</h1>
+      <div class="text-sm text-neutral-500">
+        Signed in as <code>{user.email}</code> ({user.role})
+      </div>
+    </header>
+
+    {
+      events.length === 0 ? (
+        <p class="mb-8 text-neutral-500">No events yet.</p>
+      ) : (
+        <ul class="mb-8 divide-y divide-neutral-200 rounded border border-neutral-200">
+          {events.map((e) => (
+            <li class="flex items-center justify-between p-4">
+              <div>
+                <div class="font-medium">{e.title || "Untitled"}</div>
+                <div class="text-xs text-neutral-500">{e.id}</div>
+              </div>
+              <span class="rounded bg-neutral-100 px-2 py-0.5 text-xs uppercase tracking-wide text-neutral-600">
+                {e.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+
+    {
+      user.role === "admin" && (
+        <form id="new-event" class="flex gap-2">
+          <input
+            name="title"
+            required
+            placeholder="New event title"
+            class="flex-1 rounded border border-neutral-300 px-3 py-2"
+          />
+          <button
+            type="submit"
+            class="rounded bg-black px-4 py-2 text-white hover:bg-neutral-800"
+          >
+            Create
+          </button>
+        </form>
+      )
+    }
+
+    <script>
+      const form = document.getElementById("new-event") as HTMLFormElement | null;
+      form?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const title = new FormData(form).get("title");
+        const tenant = new URLSearchParams(location.search).get("tenant");
+        const url = tenant ? `/api/events?tenant=${tenant}` : "/api/events";
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        if (res.ok) {
+          location.reload();
+          return;
+        }
+        const body = (await res.json().catch(() => null)) as
+          | { error?: { message?: string } }
+          | null;
+        alert(`Create failed: ${body?.error?.message ?? res.status}`);
+      });
+    </script>
+  </body>
+</html>
